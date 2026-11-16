@@ -17,11 +17,21 @@ class Review(Base):
     status: Mapped[str] = mapped_column(String(30), default="QUEUED", index=True)
     risk: Mapped[str | None] = mapped_column(String(20), nullable=True)
     decision: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Selective-prediction verdict for the whole review; the human `decision` above stays separate.
+    automated_decision: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    selective_explanation: Mapped[str] = mapped_column(Text, default="")
+    abstention_count: Mapped[int] = mapped_column(Integer, default=0)
     decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decision_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # What this review did not check, in its own words: a stage that crashed, or one whose model call
+    # failed and fell back to rules, changes how much coverage the findings actually represent.
+    # Kept separate from `error`, which means the review itself failed and has no findings.
+    coverage_note: Mapped[str] = mapped_column(Text, default="")
     correlation_id: Mapped[str] = mapped_column(String(36), default=lambda: str(uuid.uuid4()))
+    # "live" | "hybrid" | "degraded" | "rules-only" | "dev". Ten characters because that is the
+    # width a deployed database already has for this column; a longer label would be a migration.
     ai_mode: Mapped[str] = mapped_column(String(10), default="live")
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -45,6 +55,12 @@ class AgentRun(Base):
     prompt_version: Mapped[str] = mapped_column(String(20), default="1")
     tokens_in: Mapped[int] = mapped_column(Integer, default=0)
     tokens_out: Mapped[int] = mapped_column(Integer, default=0)
+    # "answered" | "failed" | "not_asked" -- did this stage consult the AI provider, and did the
+    # provider answer? Kept separate from `model` because several stages run rule checks *and* a
+    # model call, so the model id alone cannot say whether the AI contributed, and "the engine
+    # found nothing" versus "the engine could not look" is the distinction a reviewer acts on.
+    # Which failure caused it (rate limit, timeout, bad payload) is in `error`.
+    provider_outcome: Mapped[str] = mapped_column(String(20), default="not_asked")
 
 
 class AgentOutput(Base):
@@ -77,6 +93,9 @@ class ReviewFinding(Base):
     human_action_required: Mapped[bool] = mapped_column(Boolean, default=False)
     dedupe_of: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     resolution_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    state: Mapped[str] = mapped_column(String(20), default="ACTIVE", index=True)
+    superseded_by: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    retraction_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

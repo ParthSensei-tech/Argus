@@ -2,7 +2,7 @@
 
 export const dynamic = 'force-dynamic';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ReactFlow,
   Controls,
@@ -18,122 +18,114 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useAuth } from '@/lib/auth';
 import { getGraph, getNode } from '@/lib/api';
-import type { GraphNode, GraphSnapshot } from '@/lib/types';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import type { GraphEdge, GraphNode, GraphSnapshot } from '@/lib/types';
+import { useResource } from '@/lib/useResource';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ErrorBlock, StateBlock } from '@/components/ui/state-block';
 import { LoadingSpinner } from '@/components/ui/spinner';
+import { EDGE_COLORS, ENTITY_COLORS, NODE_FALLBACK } from '@/lib/colors';
+import { formatCount, humanLabel } from '@/lib/format';
 import {
-  Network,
   Search,
   RefreshCw,
   GitBranch,
-  Layers,
   Info,
-  Crown,
 } from 'lucide-react';
 
-const ENTITY_COLORS: Record<string, { bg: string; border: string; text: string; glow: string }> = {
-  ORGANISATION: { bg: '#1E1038', border: '#A855F7', text: '#F3E8FF', glow: 'rgba(168, 85, 247, 0.4)' },
-  SOURCE_DOCUMENT: { bg: '#064E3B', border: '#34D399', text: '#ECFDF5', glow: 'rgba(52, 211, 153, 0.4)' },
-  GUIDELINE: { bg: '#1E293B', border: '#94A3B8', text: '#F8FAFC', glow: 'rgba(148, 163, 184, 0.3)' },
-  POLICY_RULE: { bg: '#450A0A', border: '#F87171', text: '#FEE2E2', glow: 'rgba(248, 113, 113, 0.4)' },
-  FACT: { bg: '#172554', border: '#60A5FA', text: '#EFF6FF', glow: 'rgba(96, 165, 250, 0.4)' },
-  CLAIM: { bg: '#1E3A8A', border: '#38BDF8', text: '#E0F2FE', glow: 'rgba(56, 189, 248, 0.4)' },
-  TERM: { bg: '#3B0764', border: '#C084FC', text: '#FAF5FF', glow: 'rgba(192, 132, 252, 0.4)' },
-  PROHIBITED_TERM: { bg: '#500724', border: '#FB7185', text: '#FFE4E6', glow: 'rgba(251, 113, 133, 0.5)' },
-  CONTENT_ITEM: { bg: '#451A03', border: '#F59E0B', text: '#FEF3C7', glow: 'rgba(245, 158, 11, 0.45)' },
-  CONTENT_VERSION: { bg: '#3E1C00', border: '#D97706', text: '#FEF3C7', glow: 'rgba(217, 119, 6, 0.4)' },
-  REVIEW: { bg: '#2E1065', border: '#A855F7', text: '#FAF5FF', glow: 'rgba(168, 85, 247, 0.4)' },
-  FINDING: { bg: '#4C0519', border: '#F43F5E', text: '#FFF1F2', glow: 'rgba(244, 63, 94, 0.5)' },
-  APPROVAL_DECISION: { bg: '#064E3B', border: '#10B981', text: '#D1FAE5', glow: 'rgba(16, 185, 129, 0.4)' },
-};
+type NodeDetail = { node: GraphNode; edges: GraphEdge[] };
 
-export default function GraphExplorerPage() {
+/** Layout is a fixed grid, not a force simulation: the snapshot only promises an ordering, and a
+ *  graph that jumps between loads is harder to read than one that is merely untidy. */
+function toFlowData(data: GraphSnapshot): { nodes: Node[]; edges: Edge[] } {
+  const flowNodes: Node[] = data.nodes.map((n, i) => {
+    const color = ENTITY_COLORS[n.entity_type] || NODE_FALLBACK;
+    const row = Math.floor(i / 4);
+    const col = i % 4;
+
+    return {
+      id: n.id,
+      position: { x: col * 290 + 40, y: row * 190 + 40 },
+      data: { label: n.label, entity_type: n.entity_type, properties: n.properties },
+      style: {
+        background: color.bg,
+        color: color.text,
+        border: `2px solid ${color.border}`,
+        borderRadius: '12px',
+        padding: '10px',
+        fontSize: '11px',
+        fontWeight: '600',
+        width: '230px',
+      },
+    };
+  });
+
+  const flowEdges: Edge[] = data.edges.map((e) => ({
+    id: e.id,
+    source: e.source,
+    target: e.target,
+    label: humanLabel(e.relation),
+    animated: e.relation === 'CONTRADICTS' || e.relation === 'REVIEWED_UNDER',
+    style: {
+      stroke: e.relation === 'CONTRADICTS' ? EDGE_COLORS.contradicts : EDGE_COLORS.default,
+      strokeWidth: 2,
+    },
+    markerEnd: {
+      type: MarkerType.ArrowClosed,
+      color: e.relation === 'CONTRADICTS' ? EDGE_COLORS.contradicts : EDGE_COLORS.default,
+    },
+    labelStyle: {
+      fontSize: 9,
+      fontFamily: '"JetBrains Mono", monospace',
+      fill: EDGE_COLORS.label,
+      fontWeight: 700,
+    },
+    labelBgStyle: {
+      fill: EDGE_COLORS.labelBg,
+      fillOpacity: 0.95,
+      rx: 4,
+      ry: 4,
+    },
+  }));
+
+  return { nodes: flowNodes, edges: flowEdges };
+}
+
+function GraphExplorerPage() {
   const { currentOrg } = useAuth();
-  const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [selectedNode, setSelectedNode] = useState<{ node: GraphNode; edges: any[] } | null>(null);
+  /** Only a committed search reaches the request, so typing does not re-traverse the graph. */
+  const [query, setQuery] = useState('');
 
   const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
+  const [selectedNode, setSelectedNode] = useState<NodeDetail | null>(null);
+  const [nodeBusy, setNodeBusy] = useState(false);
+  const [nodeError, setNodeError] = useState<string | null>(null);
+  const [lastNodeId, setLastNodeId] = useState<string | null>(null);
 
-  const loadGraphData = async () => {
-    setLoading(true);
-    try {
-      const data = await getGraph(search || undefined);
-      setSnapshot(data);
+  const graph = useResource(() => getGraph(query || undefined), {
+    deps: [currentOrg?.id, query],
+    isEmpty: (data) => data.nodes.length === 0,
+  });
 
-      const flowNodes: Node[] = data.nodes.map((n, i) => {
-        const color = ENTITY_COLORS[n.entity_type] || {
-          bg: '#160C2A',
-          border: '#F59E0B',
-          text: '#FFFFFF',
-          glow: 'rgba(245, 158, 11, 0.3)',
-        };
-        const row = Math.floor(i / 4);
-        const col = i % 4;
-
-        return {
-          id: n.id,
-          position: { x: col * 290 + 40, y: row * 190 + 40 },
-          data: { label: n.label, entity_type: n.entity_type, properties: n.properties },
-          style: {
-            background: color.bg,
-            color: color.text,
-            border: `2px solid ${color.border}`,
-            borderRadius: '14px',
-            padding: '12px',
-            fontSize: '11px',
-            fontWeight: '600',
-            width: '230px',
-            boxShadow: `0 0 16px -2px ${color.glow}`,
-          },
-        };
-      });
-
-      const flowEdges: Edge[] = data.edges.map((e) => ({
-        id: e.id,
-        source: e.source,
-        target: e.target,
-        label: e.relation,
-        animated: e.relation === 'CONTRADICTS' || e.relation === 'REVIEWED_UNDER',
-        style: {
-          stroke: e.relation === 'CONTRADICTS' ? '#F43F5E' : '#F59E0B',
-          strokeWidth: 2,
-        },
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          color: e.relation === 'CONTRADICTS' ? '#F43F5E' : '#F59E0B',
-        },
-        labelStyle: {
-          fontSize: 9,
-          fill: '#FDE68A',
-          fontWeight: 700,
-        },
-        labelBgStyle: {
-          fill: '#150A2A',
-          fillOpacity: 0.95,
-          rx: 4,
-          ry: 4,
-        },
-      }));
-
-      setNodes(flowNodes);
-      setEdges(flowEdges);
-    } catch (err) {
-      console.error('Failed to load graph:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const flow = useMemo(() => (graph.data ? toFlowData(graph.data) : { nodes: [], edges: [] }), [graph.data]);
 
   useEffect(() => {
-    if (currentOrg) {
-      loadGraphData();
-    }
-  }, [currentOrg]);
+    setNodes(flow.nodes);
+    setEdges(flow.edges);
+    // A selection from the previous traversal is not evidence about this one; keeping it would
+    // show provenance for an entity that may not be in the visible set.
+    setSelectedNode(null);
+    setNodeError(null);
+    setLastNodeId(null);
+  }, [flow]);
+
+  const runSearch = () => {
+    setQuery(search.trim());
+    graph.refetch();
+  };
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => setNodes((nds) => applyNodeChanges(changes, nds)),
@@ -145,179 +137,263 @@ export default function GraphExplorerPage() {
     []
   );
 
-  const handleNodeClick = async (_: any, node: Node) => {
+  /** A caption on each of ~360 edges is wallpaper. The relation is named where it answers a
+   *  question — the edges of the entity you selected — and the legend counts the rest. */
+  const shownEdges = useMemo(
+    () =>
+      edges.map((e) => ({
+        ...e,
+        label:
+          selectedNode && (e.source === selectedNode.node.id || e.target === selectedNode.node.id)
+            ? e.label
+            : undefined,
+      })),
+    [edges, selectedNode]
+  );
+
+  const relations = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const e of graph.data?.edges ?? []) counts.set(e.relation, (counts.get(e.relation) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [graph.data]);
+
+  const loadNode = async (id: string) => {
+    // Two clicks are two requests, and the second can answer first — the inspector would then show
+    // whichever arrived last rather than the node the reviewer chose.
+    if (nodeBusy) return;
+    setNodeBusy(true);
+    setNodeError(null);
     try {
-      const detail = await getNode(node.id);
+      const detail = await getNode(id);
       setSelectedNode(detail);
-    } catch (err) {
-      console.error('Failed to load node detail:', err);
+    } catch (err: any) {
+      setSelectedNode(null);
+      setNodeError(err?.message || 'This entity’s provenance could not be read.');
+    } finally {
+      setNodeBusy(false);
     }
   };
 
+  const handleNodeClick = (_: any, node: Node) => {
+    setLastNodeId(node.id);
+    void loadNode(node.id);
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-purple-900/40 pb-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-white/10 pb-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-extrabold tracking-tight gold-gradient-text">
-              Change Impact Knowledge Graph
-            </h1>
-            <Badge variant="default">
-              <Crown className="h-3 w-3 mr-1" /> Recursive Traversal Engine
-            </Badge>
-          </div>
-          <p className="mt-1 text-xs text-purple-200/70">
-            Relational graph connecting guidelines, facts, reviews, findings, and approval decisions with full provenance.
+          <h1 className="text-xl font-bold tracking-tight text-white">Knowledge graph</h1>
+          <p className="mt-1 text-xs text-white/50">
+            Entities and relations behind every review.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <div className="relative w-64">
-            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-purple-400/60" />
+            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-white/35" aria-hidden="true" />
             <input
               type="text"
-              placeholder="Search graph entities..."
+              aria-label="Search graph entities"
+              placeholder="Search entities"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && loadGraphData()}
-              className="w-full rounded-lg border border-purple-800/60 bg-purple-950/60 py-1.5 pl-8 pr-3 text-xs text-white placeholder-purple-400/40 shadow-xs focus:border-amber-400 focus:outline-none"
+              onKeyDown={(e) => e.key === 'Enter' && runSearch()}
+              className="w-full rounded-lg border border-white/10 bg-white/[0.04] py-1.5 pl-8 pr-3 text-xs text-white placeholder-white/30 focus:border-sakura-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-sakura-400"
             />
           </div>
-          <Button variant="outline" size="sm" onClick={loadGraphData} className="gap-1.5 text-xs font-semibold">
-            <RefreshCw className="h-3.5 w-3.5" />
-            Refresh
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={runSearch}
+            disabled={graph.isReloading}
+            className="gap-1.5 text-xs"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${graph.isReloading ? 'animate-spin' : ''}`} />
+            {query ? 'Search' : 'Refresh'}
           </Button>
         </div>
       </div>
 
-      {/* Main Graph Area + Node Provenance Sidebar */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
-        {/* Graph Canvas */}
+      {/* Graph canvas + provenance inspector */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-4">
         <div className="lg:col-span-3">
-          <Card className="overflow-hidden border border-purple-800/50 shadow-2xl">
-            <div className="h-[620px] w-full bg-[#0A0414] relative">
-              {loading ? (
-                <div className="flex h-full items-center justify-center">
-                  <LoadingSpinner size="lg" className="text-amber-400" />
-                </div>
-              ) : (
-                <ReactFlow
-                  nodes={nodes}
-                  edges={edges}
-                  onNodesChange={onNodesChange}
-                  onEdgesChange={onEdgesChange}
-                  onNodeClick={handleNodeClick}
-                  fitView
-                >
-                  <Background color="rgba(168, 85, 247, 0.15)" gap={18} size={1} />
-                  <Controls className="bg-purple-950/80 border-purple-800/60 text-white rounded-lg overflow-hidden shadow-lg" />
-                </ReactFlow>
-              )}
+          <Card className="overflow-hidden">
+            <div className="bg-ink-void">
+              <StateBlock
+                resource={graph}
+                skeletonRows={3}
+                errorTitle="The graph could not be loaded"
+                emptyTitle={query ? `No entity matches “${query}”` : 'This workspace has no graph yet'}
+                emptyBody={
+                  query
+                    ? 'The traversal ran and found nothing for this term.'
+                    : 'Approve knowledge or run a review to create nodes.'
+                }
+                emptyAction={
+                  query ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setSearch('');
+                        setQuery('');
+                      }}
+                    >
+                      Clear search
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="outline" onClick={graph.refetch} className="gap-1.5">
+                      <RefreshCw className="h-3.5 w-3.5" /> Refresh
+                    </Button>
+                  )
+                }
+              >
+                {() => (
+                  <div className="h-[560px] w-full">
+                    <ReactFlow
+                      nodes={nodes}
+                      edges={shownEdges}
+                      onNodesChange={onNodesChange}
+                      onEdgesChange={onEdgesChange}
+                      onNodeClick={handleNodeClick}
+                      proOptions={{ hideAttribution: true }}
+                      fitView
+                    >
+                      <Background color="rgba(250, 9, 128, 0.12)" gap={24} size={1} />
+                      <Controls className="overflow-hidden rounded-lg border border-white/10 bg-ink-900/70 text-white backdrop-blur-md" />
+                    </ReactFlow>
+                  </div>
+                )}
+              </StateBlock>
             </div>
-            <div className="border-t border-purple-900/40 bg-purple-950/50 p-3 text-xs flex flex-wrap items-center gap-3">
-              <span className="font-bold text-amber-300">Legend:</span>
-              {Object.entries(ENTITY_COLORS).map(([key, col]) => (
-                <span key={key} className="inline-flex items-center gap-1.5">
-                  <span
-                    className="h-2.5 w-2.5 rounded-full"
-                    style={{ backgroundColor: col.border, boxShadow: `0 0 6px ${col.border}` }}
-                  />
-                  <span className="text-[10px] text-purple-200 capitalize">
-                    {key.replace(/_/g, ' ').toLowerCase()}
+            {nodes.length > 0 && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-white/10 px-3 py-2 text-[11px]">
+                <span className="font-semibold text-white/50">Legend</span>
+                {Object.entries(ENTITY_COLORS).map(([key, col]) => (
+                  <span key={key} className="inline-flex items-center gap-1.5">
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: col.border }}
+                    />
+                    <span className="text-white/60">{humanLabel(key)}</span>
                   </span>
-                </span>
-              ))}
-            </div>
+                ))}
+                <span className="ml-2 font-semibold text-white/50">Relations</span>
+                {relations.map(([relation, n]) => (
+                  <span key={relation} className="inline-flex items-center gap-1.5">
+                    <span
+                      className="h-0.5 w-4 rounded"
+                      style={{
+                        backgroundColor:
+                          relation === 'CONTRADICTS' ? EDGE_COLORS.contradicts : EDGE_COLORS.default,
+                      }}
+                    />
+                    <span className="text-white/60">
+                      {humanLabel(relation)} <span className="tabular-nums text-white/35">{n}</span>
+                    </span>
+                  </span>
+                ))}
+                {!selectedNode && relations.length > 0 && (
+                  <span className="text-white/35">Select an entity to name its relations</span>
+                )}
+              </div>
+            )}
           </Card>
         </div>
 
-        {/* Selected Node Provenance Inspector */}
+        {/* Selected node inspector */}
         <div className="lg:col-span-1">
-          <Card className="h-full flex flex-col purple-glass border-amber-500/25">
-            <CardHeader className="pb-3 border-b border-purple-900/30">
-              <CardTitle className="text-xs font-bold flex items-center gap-1.5 text-amber-300">
-                <Info className="h-4 w-4 text-amber-400" />
-                Entity Provenance Inspector
+          <Card className="flex h-full flex-col">
+            <CardHeader className="border-b border-white/10 px-4 py-3">
+              <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                <Info className="h-4 w-4 text-white/50" />
+                Node provenance
               </CardTitle>
-              <CardDescription className="text-[11px] text-purple-300/70">
-                Click any node in the graph to view its origins and dependencies.
-              </CardDescription>
             </CardHeader>
-            <CardContent className="flex-1 space-y-4 text-xs pt-3">
-              {selectedNode ? (
+            <CardContent className="flex-1 space-y-3 px-4 py-3 text-xs">
+              {nodeBusy ? (
+                <div className="flex h-40 flex-col items-center justify-center gap-2 text-white/50">
+                  <LoadingSpinner size="default" />
+                  <p className="text-xs">Reading provenance…</p>
+                </div>
+              ) : nodeError ? (
+                <ErrorBlock
+                  error={{ message: nodeError } as Error}
+                  title="Provenance could not be read"
+                  onRetry={() => lastNodeId && void loadNode(lastNodeId)}
+                />
+              ) : selectedNode ? (
                 <div className="space-y-3">
                   <div>
-                    <Badge variant="default" className="text-[9px]">
-                      {selectedNode.node.entity_type}
+                    <Badge variant="secondary" className="text-[11px]" title={selectedNode.node.entity_type}>
+                      {humanLabel(selectedNode.node.entity_type)}
                     </Badge>
-                    <h4 className="mt-1 font-bold text-white text-xs">
-                      {selectedNode.node.label}
-                    </h4>
-                    <p className="text-[10px] text-purple-400/60 font-mono mt-0.5 truncate">
-                      ID: {selectedNode.node.id}
+                    <h4 className="mt-1.5 text-xs font-semibold text-white">{selectedNode.node.label}</h4>
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-white/40" title={selectedNode.node.id}>
+                      ID: {selectedNode.node.id.slice(0, 12)}…
                     </p>
                   </div>
 
                   {selectedNode.node.ref_id && (
-                    <div className="rounded-lg bg-purple-950/70 p-2.5 border border-purple-800/50">
-                      <span className="font-bold text-amber-400 block text-[9px] uppercase">
-                        Underlying Object Reference
-                      </span>
-                      <p className="font-mono text-purple-200 text-[10px] truncate">
-                        {selectedNode.node.ref_id}
+                    <div className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2">
+                      <span className="block text-[11px] font-semibold text-white/50">Source object</span>
+                      <p className="truncate font-mono text-[11px] text-white/80" title={selectedNode.node.ref_id}>
+                        {selectedNode.node.ref_id.slice(0, 12)}…
                       </p>
                     </div>
                   )}
 
                   <div>
-                    <span className="font-bold text-purple-200 block mb-1 text-[11px]">
-                      Direct Relationships ({selectedNode.edges.length})
+                    <span className="mb-1 block text-[11px] font-semibold text-white/60">
+                      Relations <span className="tabular-nums text-white/40">({formatCount(selectedNode.edges.length)})</span>
                     </span>
-                    <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1 scrollbar-thin">
-                      {selectedNode.edges.map((e, idx) => (
-                        <div
-                          key={idx}
-                          className="rounded-lg border border-purple-800/50 bg-purple-950/60 p-2 text-[10px] space-y-0.5"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-amber-400">
-                              {e.relation}
-                            </span>
-                            {e.provenance?.established_by && (
-                              <span className="text-[9px] text-purple-400/70">
-                                by {e.provenance.established_by}
-                              </span>
-                            )}
-                          </div>
-                          {e.provenance?.why && (
-                            <p className="text-purple-300/80 italic text-[10px]">
-                              &ldquo;{e.provenance.why}&rdquo;
-                            </p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
+                    {selectedNode.edges.length === 0 ? (
+                      <p className="rounded-lg border border-dashed border-white/15 px-2.5 py-2 text-[11px] text-white/50">
+                        Nothing links to this entity yet.
+                      </p>
+                    ) : (
+                      <div className="scrollbar-thin max-h-48 space-y-1.5 overflow-y-auto pr-1">
+                        {selectedNode.edges.map((e, idx) => {
+                          const why = typeof e.provenance?.why === 'string' ? e.provenance.why : null;
+                          const by =
+                            typeof e.provenance?.established_by === 'string'
+                              ? e.provenance.established_by
+                              : null;
+                          return (
+                            <div
+                              key={idx}
+                              className="space-y-0.5 rounded-lg border border-white/10 bg-white/[0.03] p-2 text-[11px]"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-white/85" title={e.relation}>
+                                  {humanLabel(e.relation)}
+                                </span>
+                                {by && <span className="text-[11px] text-white/45">by {by}</span>}
+                              </div>
+                              {why && <p className="text-white/60">&ldquo;{why}&rdquo;</p>}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   {selectedNode.node.properties && Object.keys(selectedNode.node.properties).length > 0 && (
                     <div>
-                      <span className="font-bold text-purple-200 block mb-1 text-[11px]">
-                        Node Metadata
-                      </span>
-                      <pre className="max-h-36 overflow-y-auto rounded-lg bg-[#07030D] p-2 text-[10px] text-amber-200 font-mono border border-purple-900/50 scrollbar-thin">
+                      <span className="mb-1 block text-[11px] font-semibold text-white/60">Metadata</span>
+                      <pre className="scrollbar-thin max-h-36 overflow-y-auto rounded-lg border border-white/10 bg-ink-void p-2 font-mono text-[11px] text-white/70">
                         {JSON.stringify(selectedNode.node.properties, null, 2)}
                       </pre>
                     </div>
                   )}
                 </div>
               ) : (
-                <div className="flex h-64 flex-col items-center justify-center text-center text-purple-400/50">
-                  <GitBranch className="h-8 w-8 mb-2 stroke-1 text-amber-400/60" />
-                  <p className="text-xs text-purple-200">No entity selected</p>
-                  <p className="text-[10px] mt-1 text-purple-300/60">
-                    Click any node to inspect provenance and recursive dependencies.
-                  </p>
+                <div className="flex h-40 flex-col items-center justify-center text-center">
+                  <GitBranch className="mb-2 h-7 w-7 stroke-1 text-white/25" />
+                  <p className="text-xs text-white/70">Select a node</p>
+                  <p className="mt-1 text-[11px] text-white/40">Its origins, relations and metadata appear here.</p>
                 </div>
               )}
             </CardContent>
@@ -327,3 +403,5 @@ export default function GraphExplorerPage() {
     </div>
   );
 }
+
+export default GraphExplorerPage;

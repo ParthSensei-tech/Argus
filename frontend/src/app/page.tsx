@@ -17,8 +17,8 @@ export default function RootPage() {
   }, [router]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50">
-      <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent" />
+    <div className="flex min-h-screen items-center justify-center bg-ink-void">
+      <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-white/15 border-t-sakura-500" />
     </div>
   );
 }

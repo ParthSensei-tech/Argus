@@ -30,6 +30,11 @@ class InputType(str, Enum):
     TEXT = "TEXT"
     IMAGE = "IMAGE"
     DOCUMENT = "DOCUMENT"
+    # A marketing email export (.eml) — parsed with the standard library, so it works on hosts that
+    # have no transcoding or speech tooling.
+    EMAIL = "EMAIL"
+    VIDEO = "VIDEO"
+    AUDIO = "AUDIO"
 
 
 class ReviewStatus(str, Enum):
@@ -142,6 +147,25 @@ class ImpactStatus(str, Enum):
     OPEN = "OPEN"
     REASSESSING = "REASSESSING"
     RESOLVED = "RESOLVED"
+
+
+class AssumptionKind(str, Enum):
+    EVIDENCE_AUTHORITATIVE = "EVIDENCE_AUTHORITATIVE"
+    RULE_APPLIES = "RULE_APPLIES"
+    EXTRACTION_TRUSTED = "EXTRACTION_TRUSTED"
+    SCOPE_ASSUMPTION = "SCOPE_ASSUMPTION"
+
+
+class AssumptionStatus(str, Enum):
+    ACTIVE = "ACTIVE"
+    WITHDRAWN = "WITHDRAWN"
+
+
+class FindingState(str, Enum):
+    ACTIVE = "ACTIVE"
+    STALE = "STALE"
+    RETRACTED = "RETRACTED"
+    SUPERSEDED = "SUPERSEDED"
 
 
 KNOWLEDGE_ENTITY_MAP = {

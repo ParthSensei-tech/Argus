@@ -11,7 +11,7 @@ router = APIRouter(prefix="/knowledge-graph", tags=["graph"])
 
 
 @router.get("")
-def get_graph(search: str | None = Query(None), limit: int = Query(300, le=1000),
+def get_graph(search: str | None = Query(None), limit: int = Query(300, ge=1, le=1000),
               ctx=Depends(get_org), db: Session = Depends(get_db)):
     return graph.snapshot(db, ctx.org_id, search=search, limit=limit)
 

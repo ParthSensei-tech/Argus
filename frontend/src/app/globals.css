@@ -1,114 +1,189 @@
+@import '@xyflow/react/dist/style.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 265 65% 3%;      /* #07030D Deep Obsidian Purple */
-    --foreground: 45 40% 96%;      /* Warm cream white */
-    --card: 265 55% 12%;           /* #190E30 Royal purple card */
-    --card-foreground: 45 40% 96%;
-    --popover: 265 55% 10%;
-    --popover-foreground: 45 40% 96%;
-    --primary: 38 92% 50%;         /* #F59E0B Royal Gold Primary */
-    --primary-foreground: 265 60% 6%;
-    --secondary: 265 40% 20%;      /* Deep violet secondary */
-    --secondary-foreground: 45 40% 96%;
-    --muted: 265 25% 18%;
-    --muted-foreground: 265 20% 70%;
-    --accent: 38 92% 50%;          /* Gold accent */
-    --accent-foreground: 265 60% 6%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 45 40% 96%;
-    --border: 265 40% 22%;
-    --input: 265 40% 18%;
-    --ring: 38 92% 50%;
-    --radius: 0.5rem;
+    color-scheme: dark;
   }
 
   * {
-    @apply border-purple-900/40;
+    @apply border-white/10;
     box-sizing: border-box;
   }
 
   html {
     @apply h-full;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(250, 9, 128, 0.35) rgba(254, 254, 254, 0.04);
   }
 
   body {
-    @apply h-full bg-[#090412] text-[#F3EEFA] antialiased;
+    @apply h-full bg-ink-void text-white antialiased;
     font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
-    background-image: 
-      radial-gradient(ellipse at 15% 10%, rgba(124, 58, 237, 0.15), transparent 45%),
-      radial-gradient(ellipse at 85% 20%, rgba(245, 158, 11, 0.10), transparent 50%),
-      radial-gradient(circle at 50% 90%, rgba(139, 92, 246, 0.08), transparent 60%);
-    background-attachment: fixed;
   }
 
-  h1 {
-    @apply text-3xl font-bold tracking-tight text-white;
+  /* Cyberpunk ambient: pink rim-light spotlight + hairline grid (fixed, behind content). */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      radial-gradient(ellipse 70% 45% at 50% -8%, rgba(250, 9, 128, 0.16), transparent 60%),
+      radial-gradient(ellipse 40% 35% at 88% 110%, rgba(254, 254, 254, 0.04), transparent 70%),
+      linear-gradient(rgba(250, 9, 128, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(250, 9, 128, 0.045) 1px, transparent 1px);
+    background-size: auto, auto, 48px 48px, 48px 48px;
   }
 
-  h2 {
-    @apply text-2xl font-semibold tracking-tight text-white;
+  /* Scanline overlay (very low alpha so text contrast is unaffected). */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(254, 254, 254, 0.025) 0 1px,
+      transparent 1px 3px
+    );
   }
 
-  h3 {
-    @apply text-xl font-semibold text-white;
+  h1 { @apply text-3xl font-bold tracking-tight text-white; }
+  h2 { @apply text-2xl font-semibold tracking-tight text-white; }
+  h3 { @apply text-xl font-semibold text-white; }
+  h4 { @apply text-lg font-medium text-white; }
+
+  ::selection {
+    background: rgba(250, 9, 128, 0.45);
+    color: #FEFEFE;
   }
 
-  h4 {
-    @apply text-lg font-medium text-white;
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid rgba(250, 9, 128, 0.7);
+    outline-offset: 2px;
   }
+
+  option {
+    background-color: #0A0A0F;
+    color: #FEFEFE;
+  }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: rgba(254, 254, 254, 0.04); }
+  ::-webkit-scrollbar-thumb { background: rgba(250, 9, 128, 0.35); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(250, 9, 128, 0.6); }
 }
 
 @layer utilities {
-  .gold-gradient-text {
-    @apply bg-gradient-to-r from-amber-200 via-amber-400 to-yellow-500 bg-clip-text text-transparent font-bold;
+  /* Brand gradient text (legacy name kept as alias). */
+  .gold-gradient-text,
+  .brand-gradient-text {
+    @apply bg-gradient-to-r from-white via-sakura-200 to-sakura-500 bg-clip-text text-transparent font-bold;
   }
 
-  .gold-border-glow {
-    border: 1px solid rgba(245, 158, 11, 0.35);
-    box-shadow: 0 0 15px -3px rgba(245, 158, 11, 0.25);
+  .gold-border-glow,
+  .neon-border-glow {
+    border: 1px solid rgba(250, 9, 128, 0.4);
+    box-shadow: 0 0 15px -3px rgba(250, 9, 128, 0.3);
   }
 
-  .purple-glass {
-    background: rgba(22, 12, 42, 0.85);
-    backdrop-filter: blur(16px);
-    border: 1px solid rgba(168, 85, 247, 0.2);
+  /* Glassmorphism level 1: translucent blurred panel. */
+  .purple-glass,
+  .glass {
+    background: rgba(254, 254, 254, 0.035);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid rgba(254, 254, 254, 0.09);
+    box-shadow: inset 0 1px 0 rgba(254, 254, 254, 0.07), 0 8px 32px rgba(0, 0, 2, 0.55);
   }
 
-  .purple-glass-gold {
-    background: rgba(25, 14, 48, 0.90);
-    backdrop-filter: blur(16px);
-    border: 1px solid rgba(245, 158, 11, 0.25);
-    box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5), 0 0 12px -2px rgba(245, 158, 11, 0.15);
+  /* Glassmorphism level 2: stronger blur + pink rim. */
+  .purple-glass-gold,
+  .glass-strong {
+    background: rgba(10, 10, 15, 0.72);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    border: 1px solid rgba(250, 9, 128, 0.22);
+    box-shadow:
+      inset 0 1px 0 rgba(254, 254, 254, 0.08),
+      0 0 24px -6px rgba(250, 9, 128, 0.25),
+      0 16px 48px rgba(0, 0, 2, 0.6);
   }
 
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: rgba(245, 158, 11, 0.3) rgba(15, 8, 28, 0.8);
+    scrollbar-color: rgba(250, 9, 128, 0.35) rgba(254, 254, 254, 0.04);
+  }
+  .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+  .scrollbar-thin::-webkit-scrollbar-track { background: rgba(254, 254, 254, 0.04); }
+  .scrollbar-thin::-webkit-scrollbar-thumb { background-color: rgba(250, 9, 128, 0.35); border-radius: 3px; }
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover { background-color: rgba(250, 9, 128, 0.6); }
+
+  /* Cyberpunk HUD micro-label. */
+  .hud-label {
+    @apply font-mono text-[11px] uppercase tracking-[0.2em] text-white/50;
   }
 
-  .scrollbar-thin::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+  .neon-text {
+    color: #FF4DA3;
+    text-shadow: 0 0 12px rgba(250, 9, 128, 0.5);
   }
 
-  .scrollbar-thin::-webkit-scrollbar-track {
-    background: rgba(15, 8, 28, 0.8);
+  /* Login / hero spotlight cone like the reference moodboard. */
+  .spotlight-hero {
+    background-image:
+      radial-gradient(ellipse 60% 50% at 50% -10%, rgba(250, 9, 128, 0.28), transparent 65%),
+      linear-gradient(rgba(250, 9, 128, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(250, 9, 128, 0.05) 1px, transparent 1px);
+    background-size: auto, 48px 48px, 48px 48px;
   }
 
-  .scrollbar-thin::-webkit-scrollbar-thumb {
-    background-color: rgba(245, 158, 11, 0.35);
-    border-radius: 3px;
-  }
+  .text-balance { text-wrap: balance; }
+  .transition-colors-shadow { @apply transition-all duration-200 ease-in-out; }
+}
 
-  .text-balance {
-    text-wrap: balance;
-  }
+/* Solid fallback when backdrop-filter is unsupported. */
+@supports not (backdrop-filter: blur(1px)) {
+  .purple-glass, .glass { background: #0A0A0F; }
+  .purple-glass-gold, .glass-strong { background: #101016; }
+}
 
-  .transition-colors-shadow {
-    @apply transition-all duration-200 ease-in-out;
+/* React Flow chrome retuned to black glass + sakura. */
+.react-flow__controls {
+  box-shadow: 0 8px 32px rgba(0, 0, 2, 0.55);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.react-flow__controls button {
+  background: rgba(10, 10, 15, 0.85);
+  border-bottom: 1px solid rgba(254, 254, 254, 0.1);
+  color: #FEFEFE;
+  fill: #FEFEFE;
+}
+.react-flow__controls button:hover { background: rgba(250, 9, 128, 0.2); }
+.react-flow__controls button svg { fill: currentColor; }
+.react-flow__handle { background: #FA0980; border: 1px solid #000002; }
+.react-flow__node.selected {
+  outline: 2px solid #FA0980 !important;
+  box-shadow: 0 0 18px rgba(250, 9, 128, 0.5) !important;
+}
+.react-flow__attribution { background: rgba(0, 0, 2, 0.6); color: rgba(254, 254, 254, 0.4); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

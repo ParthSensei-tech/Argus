@@ -15,7 +15,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="text-xs font-medium text-purple-200"
+            className="text-xs font-medium text-white/70"
           >
             {label}
           </label>
@@ -24,10 +24,10 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           ref={ref}
           id={inputId}
           className={[
-            'block w-full rounded-lg border px-3 py-2 text-xs text-white placeholder-purple-400/40 shadow-sm transition-all',
-            'bg-purple-950/60 border-purple-800/60 hover:border-purple-700',
-            'focus:outline-none focus:ring-2 focus:ring-amber-400/30 focus:border-amber-400',
-            'disabled:cursor-not-allowed disabled:bg-purple-950/30 disabled:text-purple-500',
+            'block w-full rounded-lg border px-3 py-2 text-xs text-white placeholder-white/30 shadow-sm transition-all',
+            'bg-white/[0.04] border-white/10 hover:border-white/25',
+            'focus:outline-none focus:ring-2 focus:ring-sakura-500/30 focus:border-sakura-500',
+            'disabled:cursor-not-allowed disabled:bg-white/[0.02] disabled:text-white/40',
             error
               ? 'border-red-400 focus:ring-red-400'
               : '',
@@ -45,7 +45,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           </p>
         )}
         {hint && !error && (
-          <p id={`${inputId}-hint`} className="text-[11px] text-purple-300/60">
+          <p id={`${inputId}-hint`} className="text-[11px] text-white/50">
             {hint}
           </p>
         )}

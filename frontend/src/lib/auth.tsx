@@ -9,6 +9,7 @@ import React, {
   useState,
 } from 'react';
 import {
+  ApiError,
   getToken,
   setToken,
   clearToken,
@@ -37,6 +38,11 @@ interface AuthContextValue {
   setCurrentOrg: (org: Organisation) => void;
   /** True while the initial /me check is in flight. */
   loading: boolean;
+  /** Why the first load could not finish when the token may still be good — an unreachable API,
+   *  not a rejected credential. Rendered as an error with a retry instead of a sign-out. */
+  bootError: Error | null;
+  /** Re-run the initial load after a failure. */
+  retryBoot: () => void;
   /** Log in with email + password. Stores token & fetches /me. */
   login: (email: string, password: string) => Promise<void>;
   /** One-click demo login for admin, reviewer, or editor */
@@ -68,6 +74,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [memberships, setMemberships] = useState<Membership[]>([]);
   const [currentOrg, setCurrentOrgState] = useState<Organisation | null>(null);
   const [loading, setLoading] = useState(true);
+  const [bootError, setBootError] = useState<Error | null>(null);
 
   const selectDefaultOrg = (memList: Membership[], preferredId?: string | null) => {
     if (memList.length === 0) {
@@ -82,6 +89,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const hydrateUser = useCallback(async () => {
     const data: MeResponse = await apiMe();
+    setBootError(null);
     setUser(data.user);
     setMemberships(data.memberships);
     const storedId = getStoredOrgId();
@@ -89,7 +97,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Hydrate from /me on mount if a token exists
-  useEffect(() => {
+  const hydrateFromStorage = useCallback(() => {
     const token = getToken();
     if (!token) {
       setLoading(false);
@@ -102,13 +110,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const storedId = getStoredOrgId();
         selectDefaultOrg(data.memberships, storedId);
       })
-      .catch(() => {
-        clearToken();
+      .catch((err: unknown) => {
+        // A server that did not answer is not a server that refused the token. Clearing it here
+        // would turn an outage or a sleeping free-tier host into "your session expired, sign in
+        // again" — and lose the credential that still works the moment the API comes back.
+        if (err instanceof ApiError && err.isNetworkError) setBootError(err);
+        else clearToken();
       })
       .finally(() => {
         setLoading(false);
       });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    hydrateFromStorage();
+  }, [hydrateFromStorage]);
+
+  const retryBoot = useCallback(() => {
+    setBootError(null);
+    setLoading(true);
+    hydrateFromStorage();
+  }, [hydrateFromStorage]);
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -173,6 +196,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       currentOrg,
       setCurrentOrg,
       loading,
+      bootError,
+      retryBoot,
       login,
       demoLogin,
       logout,
@@ -186,6 +211,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       currentOrg,
       setCurrentOrg,
       loading,
+      bootError,
+      retryBoot,
       login,
       demoLogin,
       logout,

@@ -1,6 +1,3 @@
-import hashlib
-import json
-
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -8,12 +5,13 @@ from app.core.deps import get_db, require_roles
 from app.models.audit import AuditEvent
 from app.models.identity import User
 from app.schemas.enums import Role
+from app.services import audit
 
 router = APIRouter(prefix="/audit", tags=["audit"])
 
 
 @router.get("")
-def list_audit(limit: int = Query(100, le=500), ctx=Depends(require_roles(Role.ADMIN, Role.REVIEWER)),
+def list_audit(limit: int = Query(100, ge=1, le=500), ctx=Depends(require_roles(Role.ADMIN, Role.REVIEWER)),
                db: Session = Depends(get_db)):
     events = (
         db.query(AuditEvent)
@@ -35,33 +33,4 @@ def list_audit(limit: int = Query(100, le=500), ctx=Depends(require_roles(Role.A
 
 @router.get("/verify")
 def verify_chain(ctx=Depends(require_roles(Role.ADMIN)), db: Session = Depends(get_db)):
-    events = (
-        db.query(AuditEvent)
-        .filter(AuditEvent.org_id == ctx.org_id)
-        .all()
-    )
-    if not events:
-        return {"valid": True, "checked": 0}
-
-    by_prev = {e.prev_hash: e for e in events}
-    prev = ""
-    checked = 0
-    while prev in by_prev:
-        e = by_prev[prev]
-        body = {
-            "org_id": str(e.org_id),
-            "actor_id": str(e.actor_id) if e.actor_id else None,
-            "action": e.action,
-            "entity_type": e.entity_type,
-            "entity_id": str(e.entity_id) if e.entity_id else None,
-            "payload": e.payload or {},
-        }
-        expected = hashlib.sha256((prev + json.dumps(body, sort_keys=True, default=str)).encode()).hexdigest()
-        if e.hash != expected:
-            return {"valid": False, "broken_at": str(e.id), "checked": checked}
-        prev = e.hash
-        checked += 1
-
-    if checked != len(events):
-        return {"valid": False, "broken_at": "forked_or_disconnected_chain", "checked": checked}
-    return {"valid": True, "checked": checked}
+    return audit.verify(db, ctx.org_id)

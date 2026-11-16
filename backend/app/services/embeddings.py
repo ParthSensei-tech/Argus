@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime, timezone
 
 import httpx
+import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -103,7 +104,10 @@ class EmbeddingService:
             .filter(Embedding.item_version_id == version.id)
             .first()
         )
-        if existing:
+        # One row per version is a constraint, so switching providers has to rewrite the stale row
+        # rather than leave it: a qwen-4096 vector is not comparable with the active model's query
+        # and would otherwise sit there forever counted as un-indexed.
+        if existing and existing.model == self.model_name and existing.dim == self.dim:
             return existing
         cached = (
             db.query(Embedding)
@@ -111,6 +115,14 @@ class EmbeddingService:
             .first()
         )
         vector = cached.vector if cached else self.embed_texts([text], db=db)[0]
+        if existing:
+            existing.model = self.model_name
+            existing.dim = self.dim
+            existing.vector = vector
+            existing.content_hash = content_hash
+            existing.tokens = 0 if cached else max(1, len(text) // 4)
+            db.flush()
+            return existing
         emb = Embedding(
             org_id=version.org_id,
             item_version_id=version.id,
@@ -135,9 +147,84 @@ class EmbeddingService:
                 KnowledgeItem.status == "APPROVED",
                 KnowledgeVersion.superseded.is_(False),
                 KnowledgeVersion.version == KnowledgeItem.current_version,
+                # Cosine across two different embedding models is meaningless, and _cosine stops at
+                # the shorter vector, so a vector written by another provider — or by an earlier
+                # width of this one — produces a confident number that is pure noise.
+                Embedding.model == self.model_name,
+                Embedding.dim == len(qvec),
             )
             .all()
         )
         scored = [(version, _cosine(qvec, emb.vector)) for emb, version, item in rows]
         scored.sort(key=lambda pair: pair[1], reverse=True)
         return scored[:k]
+
+    def _approved_versions(self, db: Session, org_id: uuid.UUID):
+        """The knowledge versions semantic retrieval is allowed to cite today."""
+        return (
+            db.query(KnowledgeVersion)
+            .join(KnowledgeItem, KnowledgeItem.id == KnowledgeVersion.item_id)
+            .filter(
+                KnowledgeItem.org_id == org_id,
+                KnowledgeItem.status == "APPROVED",
+                KnowledgeVersion.superseded.is_(False),
+                KnowledgeVersion.version == KnowledgeItem.current_version,
+            )
+        )
+
+    def coverage(self, db: Session, org_id: uuid.UUID) -> dict:
+        """How much of the citable set the current provider actually has vectors for."""
+        base = self._approved_versions(db, org_id)
+        return {"approved": base.count(), "unindexed": self.unindexed(db, org_id)}
+
+    def unindexed(self, db: Session, org_id: uuid.UUID) -> int:
+        """Approved knowledge versions with no vector for this provider. They are invisible to
+        semantic retrieval, so the count belongs on the screen rather than in a silent gap."""
+        return (
+            self._approved_versions(db, org_id)
+            .outerjoin(Embedding, Embedding.item_version_id == KnowledgeVersion.id)
+            .filter(
+                sa.or_(Embedding.id.is_(None), Embedding.model != self.model_name,
+                       Embedding.dim != self.dim),
+            )
+            .count()
+        )
+
+    def index_approved(self, db: Session, org_id: uuid.UUID, limit: int = 50) -> dict:
+        """Embed approved knowledge the current provider has no vector for. Explicit, because the
+        paid provider must not be called from a read path; free for provider=dev.
+
+        Returns {"indexed": n, "failed": n, "remaining": n} — a partial run is reported as partial.
+        """
+        rows = (
+            db.query(KnowledgeVersion)
+            .join(KnowledgeItem, KnowledgeItem.id == KnowledgeVersion.item_id)
+            .outerjoin(Embedding, Embedding.item_version_id == KnowledgeVersion.id)
+            .filter(
+                KnowledgeItem.org_id == org_id,
+                KnowledgeItem.status == "APPROVED",
+                KnowledgeVersion.superseded.is_(False),
+                KnowledgeVersion.version == KnowledgeItem.current_version,
+                sa.or_(Embedding.id.is_(None), Embedding.model != self.model_name,
+                       Embedding.dim != self.dim),
+            )
+            .limit(limit)
+            .all()
+        )
+        indexed = failed = 0
+        last_error = ""
+        for version in rows:
+            try:
+                self.embed_version(db, version)
+                # One commit per item: a failure part-way through the batch keeps the work already
+                # done instead of rolling the whole re-index back.
+                db.commit()
+                indexed += 1
+            except Exception as exc:
+                db.rollback()
+                failed += 1
+                last_error = str(exc)[:300]
+                if failed >= 3:
+                    break  # the provider or the column shape is broken; do not loop 50 times
+        return {"indexed": indexed, "failed": failed, "last_error": last_error,
+                "remaining": self.unindexed(db, org_id)}

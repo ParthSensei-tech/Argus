@@ -45,7 +45,7 @@ export function TabsList({
   return (
     <div
       className={[
-        'inline-flex h-10 items-center justify-center rounded-xl bg-purple-950/70 border border-purple-800/50 p-1 text-purple-300',
+        'inline-flex h-10 items-center justify-center rounded-xl bg-white/[0.04] border border-white/10 backdrop-blur-md p-1 text-white/60',
         className,
       ].join(' ')}
     >
@@ -58,10 +58,18 @@ export function TabsTrigger({
   value,
   children,
   className = '',
+  /** Unavailable in this deployment. Kept visible and labelled with `reason` — a tab that simply
+   *  vanished reads as a bug, whereas a disabled one with a sentence next to it reads as a product. */
+  disabled = false,
+  reason = '',
+  title,
 }: {
   value: string;
   children: React.ReactNode;
   className?: string;
+  disabled?: boolean;
+  reason?: string;
+  title?: string;
 }) {
   const ctx = useContext(TabsContext);
   if (!ctx) throw new Error('TabsTrigger must be used inside Tabs');
@@ -71,12 +79,17 @@ export function TabsTrigger({
   return (
     <button
       type="button"
-      onClick={() => ctx.setActiveTab(value)}
+      onClick={() => !disabled && ctx.setActiveTab(value)}
+      disabled={disabled}
+      aria-disabled={disabled}
+      title={title || (disabled ? reason : undefined)}
       className={[
-        'inline-flex items-center justify-center whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400',
-        isActive
-          ? 'bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 text-purple-950 shadow-gold-sm font-bold'
-          : 'text-purple-300/70 hover:text-white hover:bg-purple-900/40',
+        'inline-flex items-center justify-center whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sakura-400',
+        disabled
+          ? 'cursor-not-allowed text-white/30 hover:bg-transparent'
+          : isActive
+          ? 'bg-gradient-to-r from-sakura-500 via-sakura-400 to-[#FF6FB5] text-ink-void shadow-neon-sm font-bold'
+          : 'text-white/60 hover:text-white hover:bg-white/[0.06]',
         className,
       ].join(' ')}
     >

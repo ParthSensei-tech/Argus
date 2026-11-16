@@ -8,6 +8,8 @@ class SourceLocation(BaseModel):
     slide: int | None = None
     paragraph: int | None = None
     section: str | None = None
+    sheet: str | None = None
+    cell: str | None = None
     region: dict | None = None
     char_start: int | None = None
     char_end: int | None = None
@@ -86,6 +88,7 @@ class RetrievedKnowledge(BaseModel):
 class ConsolidatedFinding(AgentFinding):
     finding_key: str = ""
     dedupe_of: str | None = None
+    defeated_by: str | None = None
     resolution_note: str | None = None
     kept: bool = True
 

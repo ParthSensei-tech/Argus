@@ -11,10 +11,10 @@ interface AlertProps extends React.HTMLAttributes<HTMLDivElement> {
 
 const variantConfig: Record<AlertVariant, { bg: string; border: string; text: string; icon: React.ReactNode }> = {
   info: {
-    bg: 'bg-purple-950/60',
-    border: 'border-purple-700/60',
-    text: 'text-purple-200',
-    icon: <Info className="h-5 w-5 text-amber-400" />,
+    bg: 'bg-sky-500/10',
+    border: 'border-sky-500/30',
+    text: 'text-sky-100',
+    icon: <Info className="h-5 w-5 text-sky-400" />,
   },
   success: {
     bg: 'bg-emerald-950/60',
@@ -23,10 +23,10 @@ const variantConfig: Record<AlertVariant, { bg: string; border: string; text: st
     icon: <CheckCircle2 className="h-5 w-5 text-emerald-400" />,
   },
   warning: {
-    bg: 'bg-amber-950/60',
-    border: 'border-amber-500/40',
-    text: 'text-amber-200',
-    icon: <AlertTriangle className="h-5 w-5 text-amber-400" />,
+    bg: 'bg-warn-950/60',
+    border: 'border-warn-500/40',
+    text: 'text-warn-200',
+    icon: <AlertTriangle className="h-5 w-5 text-warn-400" />,
   },
   destructive: {
     bg: 'bg-red-950/60',

@@ -3,7 +3,9 @@ import re
 
 from sqlalchemy.orm import Session
 
-from app.ai.adapter import chat_structured
+from app.ai.adapter import chat_structured_safe, degradation_note
+from app.agents.base import StageResult
+from app.core.text import NUMBER_RE, numeric_claims
 from app.models.review import Review
 from app.schemas.contracts import AgentFinding, CanonicalContent, RetrievedKnowledge, SpecialistOutput
 from app.schemas.enums import FindingCategory, FindingStatus
@@ -16,13 +18,13 @@ Rules:
 - UNSUPPORTED does not mean false. If no approved evidence exists, say the claim could not be verified.
 - Never invent evidence. Every evidence reference must use a knowledge_item_id and version from the provided list.
 - Attach exact claim text, location, explanation, confidence (approximate), and a recommended human action.
+- Write `explanation` for a brand reviewer in plain prose: name the rule by its title, and never quote internal ids, JSON field names or schema keys — those belong in the structured evidence fields.
 - Category for all findings: FACTUAL_CLAIM. Include informational SUPPORTED findings for key claims too."""
 
 SUPERLATIVE_RE = re.compile(
     r"\b(best|fastest|cheapest|leading|#1|number one|guaranteed?|proven|revolutionary|world[- ]class|unrivalled|100%)\b",
     re.IGNORECASE,
 )
-NUMBER_RE = re.compile(r"\b\d+(?:[.,]\d+)?\s*(?:%|percent|million|billion|users|customers|hours|days|years|x)\b", re.IGNORECASE)
 
 
 def run(db: Session, review: Review, canonical: CanonicalContent, knowledge: RetrievedKnowledge):
@@ -32,7 +34,7 @@ def run(db: Session, review: Review, canonical: CanonicalContent, knowledge: Ret
         {"knowledge_item_id": i.item_id, "version": i.version, "type": i.type, "title": i.title, "body": i.body}
         for i in knowledge.items if i.type in ("FACT", "CLAIM", "GUIDELINE", "POLICY")
     ]
-    result = chat_structured(
+    result = chat_structured_safe(
         role="reasoning",
         system=SYSTEM,
         user=json.dumps({
@@ -42,13 +44,15 @@ def run(db: Session, review: Review, canonical: CanonicalContent, knowledge: Ret
             "approved_evidence": evidence_list,
         }),
         schema=SpecialistOutput,
-        dev_default={"agent_id": 3, "findings": [], "summary": "DEV MODE: LLM claim verification skipped; no AI findings."},
+        dev_default={"summary": "Claims checked against approved knowledge by rule."},
     )
     output = SpecialistOutput.model_validate({**result.payload, "agent_id": 3})
     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", canonical.full_text) if s.strip()]
 
-    # If in dev-mode or LLM returned empty findings, run deterministic claim verification
-    if (result.mode == "dev" or not output.findings) and sentences:
+    # The rule sweep runs when there is no live model answer, not when the answer happened to be
+    # empty: a model that genuinely found nothing is a result, and replacing it with rule output
+    # would make `model` describe a finding it did not produce.
+    if not result.is_live and sentences:
         dev_findings = []
         for s in sentences:
             s_lower = s.lower()
@@ -73,9 +77,9 @@ def run(db: Session, review: Review, canonical: CanonicalContent, knowledge: Ret
             matched_fact = False
             for item in knowledge.items:
                 if item.type in ("FACT", "CLAIM"):
-                    # Check overlap of numbers and key words
-                    fact_nums = set(NUMBER_RE.findall(item.body))
-                    sent_nums = set(NUMBER_RE.findall(s))
+                    # Canonical keys, so a fact written "80 percent" still covers "80%".
+                    fact_nums = numeric_claims(item.body)
+                    sent_nums = numeric_claims(s)
                     if sent_nums and (sent_nums & fact_nums):
                         dev_findings.append({
                             "category": "FACTUAL_CLAIM",
@@ -118,7 +122,7 @@ def run(db: Session, review: Review, canonical: CanonicalContent, knowledge: Ret
                 e.relation = "CONTRADICTS"
         if finding.status == FindingStatus.SUPPORTED and not finding.evidence:
             finding.status = FindingStatus.UNSUPPORTED
-            finding.explanation += " [Integrity check: no valid approved evidence referenced; downgraded from SUPPORTED.]"
+            finding.explanation += " [Integrity check: the cited evidence is not an approved fact, so this claim is not treated as supported.]"
             finding.human_action_required = True
         if not finding.original_text.strip():
             finding.original_text = _recover_claim_text(finding.explanation, sentences)
@@ -127,7 +131,11 @@ def run(db: Session, review: Review, canonical: CanonicalContent, knowledge: Ret
             if idx >= 0:
                 finding.source_location.char_start = idx
                 finding.source_location.char_end = idx + len(finding.original_text)
-    return output.model_dump(), result.model, result.tokens_in, result.tokens_out
+    note = degradation_note(result)
+    if note:
+        output.summary = (output.summary + " " + note).strip()
+    return StageResult(output.model_dump(), result.model, result.tokens_in, result.tokens_out,
+                       result.outcome)
 
 
 def _recover_claim_text(explanation: str, sentences: list[str]) -> str:

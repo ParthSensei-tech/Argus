@@ -18,17 +18,17 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   default:
-    'bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 text-purple-950 font-bold hover:brightness-110 active:brightness-95 shadow-gold-sm border border-amber-400/50',
+    'bg-gradient-to-r from-sakura-500 via-sakura-400 to-[#FF6FB5] text-ink-void font-bold hover:brightness-110 active:brightness-95 shadow-neon-sm border border-sakura-400/50',
   destructive:
     'bg-red-600 text-white hover:bg-red-700 active:bg-red-800 shadow-sm border border-red-500/40',
   outline:
-    'border border-amber-500/30 bg-purple-950/40 text-amber-300 hover:bg-amber-500/15 hover:border-amber-400/60 active:bg-amber-500/20 shadow-sm',
+    'border border-white/15 bg-white/[0.04] text-white/80 backdrop-blur-md hover:border-sakura-500/50 hover:text-sakura-300 hover:bg-sakura-500/10 active:bg-sakura-500/20 shadow-sm',
   secondary:
-    'bg-purple-900/60 text-purple-100 hover:bg-purple-800/80 active:bg-purple-800 border border-purple-700/40',
+    'bg-white/[0.06] text-white/90 hover:bg-white/[0.10] active:bg-white/[0.14] border border-white/10 backdrop-blur-md',
   ghost:
-    'text-purple-200/80 hover:bg-purple-900/40 hover:text-white active:bg-purple-900/60',
+    'text-white/70 hover:bg-white/[0.06] hover:text-white active:bg-white/[0.10]',
   link:
-    'text-amber-400 underline-offset-4 hover:underline hover:text-amber-300 p-0 h-auto font-medium',
+    'text-sakura-400 underline-offset-4 hover:underline hover:text-sakura-300 p-0 h-auto font-medium',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
@@ -51,7 +51,7 @@ export function Button({
       disabled={disabled || isLoading}
       className={[
         'inline-flex items-center justify-center font-medium transition-all duration-150',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090412]',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sakura-400 focus-visible:ring-offset-2 focus-visible:ring-offset-ink-void',
         'disabled:pointer-events-none disabled:opacity-50',
         variantClasses[variant],
         sizeClasses[size],

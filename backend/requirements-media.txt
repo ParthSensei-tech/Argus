@@ -1,0 +1,4 @@
+# Audio/video extras — NOT installed on Render (512 MB, no ffmpeg, no model weights).
+# `docker compose up` installs these on top of requirements.txt, which is where the
+# timestamped transcript/frame evidence runs. See app/services/media.py.
+faster-whisper>=1.0

@@ -24,7 +24,11 @@ Instead of operating as an unexplainable heuristic content scorer, Argus coordin
 3. **Multi-Format Content Intake**:
    - **Direct Text**: Ad copy, email campaigns, social posts, website copy.
    - **Static Images**: PNG, JPG, WEBP with logo recognition, palette consistency, text contrast, and alt text suggestions.
-   - **Documents**: PDF, DOCX, PPTX, TXT, Markdown with slide, page, and paragraph location tracking.
+   - **Documents**: PDF, DOCX, PPTX, XLSX/CSV (cell-level), TXT, Markdown with slide, page, and paragraph location tracking.
+   - **Marketing email export**: `.eml` parsed with the standard library — headers, plain-text and HTML bodies as
+     separate addressable blocks, attachment names as metadata. Runs on any host, including the free tier.
+   - **Video & Audio**: MP4/WEBM/MP3/WAV through ffmpeg + faster-whisper, producing timestamped transcript segments and
+     sampled frames that findings can cite to a second. Docker image only — see [What runs where](#7-what-runs-where).
 
 4. **Human Reviewer Authority & Immutable Audit Trail**:
    - Automated agents cannot independently authorize content.
@@ -102,14 +106,24 @@ npm run dev
 docker compose up --build
 ```
 
+The image additionally installs `requirements-media.txt` (faster-whisper) and the `ffmpeg` / `tesseract-ocr`
+binaries, so audio, video and in-image OCR work there and only there.
+
+### Migrations
+
+`alembic upgrade head` is idempotent — `0004_schema_parity.py` creates whatever `Base.metadata` expects and
+adds only missing columns and indexes, so a database built by an older `0001` is brought up to shape instead of
+recreated. `downgrade` is a deliberate no-op: the parity migration never drops data.
+
 ---
 
 ## 5. Round 3 Roadmap Improvements
 
 1. **Enterprise Publishing & CMS Gates**:
    - Integrations with Contentful, WordPress, Hubspot, and GitHub to establish mandatory review gates prior to external publication.
-2. **Temporal & Full Multimodal Governance**:
-   - Frame-level video analysis, voiceover audio tone validation, and campaign-wide multi-asset consistency checks.
+2. **Campaign-wide multimodal governance**:
+   - Frame-level video and voiceover audio run in the Docker image; the roadmap item is extending the same
+     timestamped evidence and cross-asset consistency checks to a hosted plan that can afford the transcoding.
 3. **Advanced Governance Intelligence**:
    - Policy-change simulation ("what-if" impact analysis before publishing new rules), recurring brand risk detection, and cross-team guideline ambiguity metrics.
 
@@ -120,3 +134,36 @@ docker compose up --build
 - **Parth Sakhare** — Team Lead: Architecture, agent orchestration, Knowledge Graph design, conflict resolution & pitch.
 - **Sahil Khan** — Backend & Verification: FastAPI backend, database schema, extraction pipeline, pgvector retrieval & claim verification.
 - **Rohan Rathod** — Frontend & Workflow: Next.js frontend, interactive React Flow graph explorer, review and approval interfaces.
+
+---
+
+## 7. What runs where
+
+The hosted demo backend runs on a free instance with no ffmpeg, no OCR binary and no speech weights. Rather
+than let a reviewer submit a video and read back a warning-only review, the backend reports what it can do and
+the UI only offers that:
+
+```bash
+GET /api/v1/meta/capabilities
+```
+
+| Capability | `docker compose up --build` | Hosted free tier |
+|---|---|---|
+| Text, image, document, `.eml` intake | yes | yes |
+| Video / audio transcription + sampled frames | yes | **no** — the tab is disabled with the reason, and the screen points at the `.eml` path |
+| In-image OCR (tesseract) | yes | **no** — the review says the image text was not read instead of inventing it |
+| Live model calls | if a key is set | yes, bounded per review (see below) |
+| Semantic retrieval vectors | configured provider | free hash vectors (`EMBEDDING_PROVIDER=dev`) |
+
+**Bounded live inference.** One review may spend at most `LLM_PER_REVIEW_REQUEST_CAP` (5) provider requests,
+`LLM_REVIEW_MAX_OUTPUT_TOKENS` (12 000) output tokens and `LLM_REVIEW_DEADLINE_SECONDS` (75) of wall clock —
+inside Render's request ceiling and the provider's daily free allowance. If the provider rate-limits, rejects a
+wire mode, returns an invalid payload or is unreachable, the stage falls back to the deterministic rule engine
+and the review still completes. It then labels itself: `ai_mode` says `live`, `hybrid`, `degraded` or
+`rules-only`, and `coverage_note` names the exact stages that lost their model answer, on the review screen
+where a reader cannot miss it. A review is never FAILED because a model call failed.
+
+```bash
+# Backend environment for the hosted tier (all defaults are the values above)
+AI_DEV_MODE=0 EMBEDDING_PROVIDER=dev LLM_TIMEOUT_SECONDS=30 LLM_MAX_RETRIES=2
+```

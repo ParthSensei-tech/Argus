@@ -1,5 +1,6 @@
 from sqlalchemy.orm import Session
 
+from app.agents.base import StageResult
 from app.models.knowledge import BrandProfile
 from app.models.review import Review
 from app.schemas.contracts import CanonicalContent, RetrievedKnowledge
@@ -16,4 +17,7 @@ def run(db: Session, review: Review, canonical: CanonicalContent):
             "voice_tone": profile.voice_tone,
             "colors": profile.colors,
         }
-    return knowledge.model_dump(), "pgvector-retrieval", 0, 0
+    # Named for what this stage is: an index lookup over approved knowledge. The embedding provider
+    # is an implementation detail of that lookup and belongs in /meta/capabilities, not in a
+    # "model" field a reviewer reads as the engine that judged their content.
+    return StageResult(knowledge.model_dump(), "knowledge-retrieval")

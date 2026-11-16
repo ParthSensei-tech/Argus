@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     template: "%s | Argus",
   },
   description:
-    "Argus is an AI-powered brand governance platform for reviewing and managing brand consistency across all your content.",
+    "Argus reviews marketing content against approved brand knowledge, with an auditable reason for every verdict.",
   keywords: ["brand governance", "AI review", "brand consistency", "content review"],
   authors: [{ name: "Argus Team" }],
   robots: {
@@ -33,7 +33,7 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
         <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
           rel="stylesheet"
         />
       </head>

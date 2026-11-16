@@ -18,10 +18,17 @@ MAGIC_SIGNATURES = {
     "application/pdf": [b"%PDF"],
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [b"PK\x03\x04"],
     "application/vnd.openxmlformats-officedocument.presentationml.presentation": [b"PK\x03\x04"],
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [b"PK\x03\x04"],
 }
 ZIP_DOC_MIMES = {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+}
+ZIP_DOC_MEMBERS = {
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "word/",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": "ppt/",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xl/",
 }
 
 
@@ -47,17 +54,29 @@ def validate_file(data: bytes, mime: str, filename: str) -> None:
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as zf:
                 names = zf.namelist()
-                if mime.endswith("wordprocessingml.document") and not any(n.startswith("word/") for n in names):
-                    raise StorageError("Invalid DOCX file")
-                if mime.endswith("presentationml.presentation") and not any(n.startswith("ppt/") for n in names):
-                    raise StorageError("Invalid PPTX file")
+                prefix = ZIP_DOC_MEMBERS[mime]
+                if not any(n.startswith(prefix) for n in names):
+                    raise StorageError(f"Invalid {prefix.rstrip('/').upper()} file")
         except zipfile.BadZipFile:
             raise StorageError("Invalid office document (bad zip)")
-    if mime in ("text/plain", "text/markdown"):
+    if mime in ("text/plain", "text/markdown", "text/csv", "text/tab-separated-values"):
         try:
             data.decode("utf-8")
         except UnicodeDecodeError:
             raise StorageError("Text file is not valid UTF-8")
+    # Not applied to message/rfc822 (.eml): an email export declares a charset per MIME part, so the
+    # whole file is legitimately not UTF-8 while every part of it is readable. _extract_email decodes
+    # each part itself.
+    if mime in ("video/mp4", "audio/mp4") and data[4:8] != b"ftyp":
+        raise StorageError("Invalid MP4/M4A container (missing ftyp box)")
+    if mime == "video/webm" and data[0:4] != b"\x1a\x45\xdf\xa3":
+        raise StorageError("Invalid WebM file (missing EBML header)")
+    if mime in ("audio/wav", "audio/x-wav") and not (data[0:4] == b"RIFF" and data[8:12] == b"WAVE"):
+        raise StorageError("Invalid WAV file")
+    if mime == "audio/mpeg" and not (
+        data[0:3] == b"ID3" or (len(data) > 1 and data[0] == 0xFF and data[1] & 0xE0 == 0xE0)
+    ):
+        raise StorageError("Invalid MP3 file (no ID3 tag or frame sync)")
 
 
 class LocalStorage:
@@ -139,7 +158,8 @@ class SupabaseStorage:
             timeout=30,
         )
         r.raise_for_status()
-        return r.json()["signedURL"]
+        url = r.json()["signedURL"]
+        return url if url.startswith("http") else f"{self.base}{url}"
 
     def verify(self, key: str, expires: int, sig: str) -> bool:
         return False  # Supabase URLs are verified by Supabase, not the local download route

@@ -63,7 +63,9 @@ def require_roles(*roles: Role):
 
     def checker(ctx: OrgContext = Depends(get_org)) -> OrgContext:
         if ctx.role not in allowed:
-            raise HTTPException(status_code=403, detail=f"Requires role: {', '.join(sorted(allowed))}")
+            raise HTTPException(
+                status_code=403,
+                detail="Needs the " + " or ".join(r.capitalize() for r in sorted(allowed)) + " role")
         return ctx
 
     return checker

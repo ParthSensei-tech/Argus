@@ -24,3 +24,14 @@ def ingest_source_task(self, source_id: str):
         ingest_source(db, uuid.UUID(source_id))
     finally:
         db.close()
+
+
+@celery_app.task(name="argus.run_repair", bind=True, max_retries=1)
+def run_repair_task(self, repair_id: str):
+    from app.services.repair_flow import execute_repair
+
+    db = SessionLocal()
+    try:
+        execute_repair(db, uuid.UUID(repair_id))
+    finally:
+        db.close()

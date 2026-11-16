@@ -1,6 +1,6 @@
 import React from 'react';
 
-type BadgeVariant =
+export type BadgeVariant =
   | 'default'
   | 'destructive'
   | 'warning'
@@ -14,17 +14,17 @@ interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 
 const variantClasses: Record<BadgeVariant, string> = {
   default:
-    'bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-sm',
+    'bg-sakura-500/15 text-sakura-300 border-sakura-500/40 shadow-[0_0_10px_rgba(250,9,128,0.15)]',
   destructive:
     'bg-red-500/20 text-red-300 border-red-500/40',
   warning:
-    'bg-amber-500/20 text-amber-300 border-amber-500/40',
+    'bg-warn-500/15 text-warn-300 border-warn-500/40',
   success:
     'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
   secondary:
-    'bg-purple-900/50 text-purple-200 border-purple-700/50',
+    'bg-white/[0.06] text-white/70 border-white/15',
   outline:
-    'bg-transparent text-purple-200 border-purple-700/60',
+    'bg-transparent text-white/70 border-white/20',
 };
 
 export function Badge({

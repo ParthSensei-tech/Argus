@@ -691,7 +691,7 @@ def build_page_7(doc):
         "   or UNSUPPORTED. Output exact numerical deviations.'",
         " - Agent 4 (Policy): Temp = 0.0 (Deterministic regex + AST)",
         "   System: 'Flag banned terms, competitor claims, tone.'",
-        " - Agent 5 (Vision): OpenCV palette + Tesseract OCR",
+        " - Agent 5 (Vision): Pillow stats + imagehash + Tesseract",
         " - Agent 6 (Adjudication): Temp = 0.1 (Graph conflict solver)",
         "   System: 'Deduplicate findings, assign final risk tier.'",
         " - Agent 7 (Correction): Temp = 0.2 (Minimal intent diff)",
@@ -718,7 +718,7 @@ def build_page_7(doc):
         "Multimodal Ingestion & Document Processing:",
         " - PyMuPDF (fitz): High-fidelity PDF rendering & text blocks",
         " - python-docx & python-pptx: DOCX & slide AST parsing",
-        " - OpenCV (cv2) & Pillow (PIL): Image manipulation",
+        " - Pillow (PIL) & imagehash: Image stats, perceptual hashes",
         " - pytesseract: Optical character recognition engine",
         "",
         "Frontend & Visualization:",
@@ -875,7 +875,9 @@ def build_page_9(doc):
     dev_lines = [
         "- Asynchronous Fallback Mode: Augmented Redis Celery queue with synchronous FastAPI fallback to support zero-dependency evaluation.",
         "- Target Git Branch: Targeted the 'development' branch per explicit user and evaluator workflow requirements.",
-        "- Enhanced OCR Pre-processing: Added OpenCV contrast stretching to improve Tesseract OCR accuracy on dark marketing backgrounds."
+        "- No OpenCV dependency: palette distance, RMS contrast and perceptual logo matching run on Pillow and imagehash.",
+        "- Audio/video extras (faster-whisper) install only in the Docker image; the hosted tier serves text, image, docs, .eml.",
+        "- GET /api/v1/meta/capabilities is what the UI reads to disable a modality the host cannot run."
     ]
     insert_multiline_text(page, dev_lines, 48, y, fontsize=8.2, line_spacing=12, color=C_DARK)
 

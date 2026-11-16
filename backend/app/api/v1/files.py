@@ -19,7 +19,11 @@ ALLOWED_MIMES = {
     "image/png", "image/jpeg", "image/webp", "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    "text/plain", "text/markdown",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "text/plain", "text/markdown", "text/csv", "text/tab-separated-values",
+    "message/rfc822",
+    "video/mp4", "video/webm", "audio/mpeg", "audio/wav", "audio/x-wav", "audio/mp4",
+    "text/html",
 }
 
 
@@ -31,9 +35,20 @@ EXTENSION_MIMES = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ".txt": "text/plain",
+    ".eml": "message/rfc822",
     ".md": "text/markdown",
     ".markdown": "text/markdown",
+    ".csv": "text/csv",
+    ".tsv": "text/tab-separated-values",
+    ".mp4": "video/mp4",
+    ".webm": "video/webm",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".m4a": "audio/mp4",
+    ".html": "text/html",
+    ".htm": "text/html",
 }
 
 
