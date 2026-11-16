@@ -28,3 +28,9 @@ data/
 # OS / editor
 .DS_Store
 Thumbs.db
+
+
+# Local-only supplementary PDFs (kept on local device only)
+ARGUS_TECHNICAL_ARCHITECTURE_SUMMARY.pdf
+ARGUS_POST_ROUND_2_IMPROVEMENTS.pdf
+ARGUS_PRODUCT_ROADMAP.pdf
